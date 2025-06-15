@@ -1,0 +1,9 @@
+Package: com.starmoor.livevoicemailcn
+Name: Live Voicemail for Chinese
+Version: 0.1.0
+Architecture: iphoneos-arm64e
+Depends: mobilesubstrate
+Description: Enable native iOS 17 Live Voicemail with Chinese transcription and greeting without changing system language or region
+Maintainer: starmoor
+Author: starmoor
+Section: Tweaks
