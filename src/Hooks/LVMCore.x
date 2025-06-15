@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <dlfcn.h>
+#import "LVMConstants.h"
 #import "LVMGateHook.h"
 #import "LVMLocaleHelper.h"
 #import "LVMLog.h"
@@ -13,8 +14,13 @@
 - (void)setLocale:(NSLocale *)locale {
     NSLocale *preferred = LVMPreferredChineseASRLocale();
     NSLocale *effective = (preferred && !LVMIsChineseLocale(locale)) ? preferred : locale;
-    os_log_debug(LVMLog(), "[LVM] AVCCaptionsConfig setLocale: %{public}@ -> %{public}@",
-                 locale.localeIdentifier, effective.localeIdentifier);
+    if (effective != locale) {
+        os_log(LVMLog(), "[LVM] AVCCaptionsConfig setLocale: %{public}@ -> %{public}@ (cfg=%{public}@)",
+               locale.localeIdentifier ?: @"(nil)", effective.localeIdentifier, self.description);
+    } else {
+        os_log_info(LVMLog(), "[LVM] AVCCaptionsConfig setLocale kept %{public}@ (preferred=%{public}@)",
+                    locale.localeIdentifier ?: @"(nil)", preferred.localeIdentifier ?: @"(nil)");
+    }
     %orig(effective);
 }
 
@@ -23,9 +29,9 @@
 %ctor {
     @autoreleasepool {
         LVMInstallLocaleGateHook();
-        dlopen("/System/Library/PrivateFrameworks/AVConference.framework/AVConference", RTLD_LAZY);
+        dlopen(kLVMAVConferencePath, RTLD_LAZY);
         %init;
-        os_log_info(LVMLog(), "[LVM] LVMCore loaded in callservicesd (preferred=%{public}@)",
-                    LVMPreferredChineseASRLocale().localeIdentifier);
+        os_log(LVMLog(), "[LVM] LVMCore loaded in callservicesd (primaryLang=%{public}@)",
+               LVMPrimaryAppleLanguage() ?: @"(nil)");
     }
 }

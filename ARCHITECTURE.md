@@ -27,43 +27,61 @@
 > 每次增删改 Hook 时必须同步更新本节。
 
 ### `LVMGate.dylib` (`com.apple.Preferences`, `com.apple.InCallService`, `com.apple.mobilephone`)
-- `TelephonyUtilities.framework` / `TUCallScreeningEnabledForCurrentLocale`（C 函数，通过 `_dyld_register_func_for_add_image` + `dispatch_once` 线程安全懒加载 `MSHookFunction`）：放行当前语言/地区检查，返回 `YES`。
+- `TelephonyUtilities.framework` / `TUCallScreeningEnabledForCurrentLocale`（C 函数，通过 `_dyld_register_func_for_add_image` 过滤镜像路径 + `dispatch_once` 线程安全懒加载 `MSHookFunction`）：放行当前语言/地区检查，返回 `YES`。
 
 ### `LVMCore.dylib` (`callservicesd`)
 - `TelephonyUtilities.framework` / `TUCallScreeningEnabledForCurrentLocale`（C 函数，`MSHookFunction`）：放行当前语言/地区检查，返回 `YES`。
-- `AVCCaptionsConfig` / `-setLocale:`：系统主语言为中文时确保传入中文 ASR locale（简体默认 `zh_CN`，繁中按端侧资产可用性自动回退 `zh_CN`）。
+- `AVCCaptionsConfig` / `-setLocale:`：系统主语言为中文时确保传入中文 ASR locale（简体默认 `zh_CN`，`zh-Hant-HK`/`MO` 优先匹配 `zh_HK`，其余繁中匹配 `zh_TW`；繁中按端侧资产可用性自动回退 `zh_CN`）。
 
 ### `LVMASR.dylib` (`avconferenced`)
 - `VCAudioCaptions` / `-setLocale:`：仅对 `callscreeningcaptions` 任务兜底修正转写 locale 为中文。
-- `VCAudioCaptions` / `-createRecognizer:`：在 `_captionsQueue` 上直接读写 `_locale` ivar（规避 `self.locale` 导致的同队列 `dispatch_sync` 死锁），按类 ivar layout 安全管理 MRC/ARC 引用计数，防止识别器初始化时 `_locale == nil` 回退英文。
+- `VCAudioCaptions` / `-createRecognizer:`：在 `_captionsQueue` 上直接读写 `_locale` ivar（规避 `self.locale` 导致的同队列 `dispatch_sync` 死锁），按 ivar 声明类的 ivar layout 安全管理 MRC/ARC 引用计数，防止识别器初始化时 `_locale == nil` 回退英文。
 - `SFSpeechRecognizer` / `-recognitionTaskWithRequest:delegate:`：仅对中文来电筛选识别请求，将私有语音留言 `taskHint (1004)` 映射为 `SFSpeechRecognitionTaskHintDictation (1)`，规避中文端侧模型报 `Failed to find task for recognizer`。
 
 ---
 
 ## 4. 模块与数据边界
 
-- `src/Common/LVMLog.h`：统一 `os_log_t` 句柄（subsystem `com.starmoor.livevoicemailcn`）。
-- `src/Common/LVMGateHook.{h,m}`：线程安全的 `TUCallScreeningEnabledForCurrentLocale` 懒加载 Hook。
-- `src/Common/LVMLocaleHelper.{h,m}`：读取 `AppleLanguages` 主语言并按端侧 ASR 资产可用性（带锁缓存）解析目标中文 `NSLocale`。
+- `src/Common/LVMConstants.h`：集中声明统一日志子系统、系统框架路径、私有 ivar 名与 `taskHint` 常量。
+- `src/Common/LVMLog.h`：统一 `os_log_t` 句柄（subsystem `com.starmoor.livevoicemailcn`，category `core`）。
+- `src/Common/LVMGateHook.{h,m}`：线程安全的 `TUCallScreeningEnabledForCurrentLocale` 懒加载 Hook（dyld 回调内仅做纯 C 路径过滤与 `getprogname()` 日志，避免 ObjC 锁冲突）。
+- `src/Common/LVMLocaleHelper.{h,m}`：读取 `AppleLanguages`（`CFPreferencesCopyValue`，只读）；提供零 XPC 的 `LVMPrimaryAppleLanguage()` 供 `%ctor` 使用，以及按端侧 ASR 资产可用性解析目标中文 `NSLocale` 的 `LVMPreferredChineseASRLocale()`（`YES` 进程级缓存，`NO` 60s TTL 过期重试）。
+- `src/Common/LVMASRHelper.{h,m}`：`callscreening` 任务识别、`_locale` ivar 的 MRC/ARC 安全补丁与 `SFSpeechRecognitionRequest` `taskHint` 重映射逻辑。
 - `src/Hooks/LVMGate.x` / `LVMCore.x` / `LVMASR.x`：各进程薄胶水 Hook 入口。
 - 系统原生数据库与配置目录只读，卸载 `.deb` 后零残留。
 
 ---
 
-## 5. 真机实测防卡点（iOS 17.2）
+## 5. 硬红线与暗坑
 
-- **`avconferenced` 语言环境失真**：系统语言设为简体中文时，`avconferenced` 进程内 `NSLocale.currentLocale` 仍返回 `en_CN`，不可用于判断系统主语言，必须通过 `CFPreferencesCopyValue` 读取 `AppleLanguages`。
-- **`VCAudioCaptions -createRecognizer:` 同队列死锁**：该方法执行在 `_captionsQueue` 上，内部调用 `self.locale` getter 会触发同队列 `dispatch_sync` 死锁并导致 `avconferenced` 崩溃；只能直接读写 `_locale` ivar，并校验 ivar 类型编码与类 MRC/ARC 布局管理引用计数。
-- **中文端侧 ASR 缺失语音留言任务**：`localspeechrecognition` 加载的中文端侧模型 `com.apple.siri.asr.assistant` 不含私有 `taskHint=1004` 任务，会报 `Failed to find task for recognizer` 并让界面长期停在 `waiting`；必须将中文来电筛选请求映射为 `Dictation (1)`。
-- **共享组件作用域红线**：`VCAudioCaptionsCoordinator` 与 FaceTime 实时字幕共用，切勿无条件 Hook 其 locale 设置；`LVMASR` 仅限拦截 `callscreeningcaptions` 任务。
-- **问候语 TTS 依赖 Siri 语音**：`callservicesd` 原生复用系统 `zh_CN` 文案并用当前中文 Siri 语音合成 `GreetingWithTone.m4a`；无可用中文 Siri 语音时原生逻辑会回退 `en-US`（关闭 Siri 后的完整真机表现未实测）。
-- **守护进程沙盒与探针限制**：`avconferenced` 与 `callservicesd` 沙盒禁止写 `/tmp`，日志统一走 `os_log` 并用 `idevicesyslog` 实时观测；独立 CLI 探针因缺 `com.apple.private.speech-recognition` entitlement 无法拉起端侧识别，ASR 排障须在真实守护进程链路内进行。
+- **禁止在 `VCAudioCaptions -createRecognizer:` 中调用 `self.locale`**：该方法运行在 `_captionsQueue` 上，而 `self.locale` 内部对同一队列 `dispatch_sync`，会直接死锁。必须经 `LVMPatchVCAudioCaptionsLocaleIvar` 直接操作 `_locale` ivar。
+- **MRC ivar 赋值顺序**：`VCAudioCaptions` 为 MRC 类并在 `dealloc` 中释放 `_locale`。修改 `_locale` 时必须**先 `CFRetain` 新值 → 写入 ivar → 再 `CFRelease` 旧值**，且按 ivar 声明类检查 `class_getIvarLayout` 以兼容子类或未来 ARC 化。
+- **禁止在 `%ctor` 中触发 `SFSpeechRecognizer` / XPC**：`%ctor` 运行在 dyld 初始化阶段，启动日志只能调用 `LVMPrimaryAppleLanguage()`，不能调用 `LVMPreferredChineseASRLocale()`（繁中路径会 `dlopen(Speech)` 并触发跨进程 XPC）。
+- **繁中语言标识匹配顺序**：iOS 港/澳繁中 `AppleLanguages` 为 `zh-Hant-HK` / `zh-Hant-MO`，必须先匹配 `-hk`/`-mo` 再匹配 `hant`/`-tw`。
+- **`taskHint = 1004` 不可直通中文端侧模型**：中文端侧 Siri ASR 资产不含私有语音留言任务 `1004`，会触发 `Failed to find task for recognizer`，必须映射为 `Dictation (1)`。
+- **`AVCCaptionsConfig` 作用域注意**：`LVMCore.x` 当前未按会话类型过滤 `AVCCaptionsConfig -setLocale:`；若中文系统下同时使用英文 FaceTime 实时字幕，需结合日志中的 `cfg` 描述进一步限定作用域。
+- **dyld 回调限制**：`_dyld_register_func_for_add_image` 回调在 dyld 内部锁下执行，禁止在回调内调用 ObjC API（如 `NSProcessInfo`），且需先用 `dladdr` 过滤目标镜像路径。
 
 ---
 
-## 6. 实施进度
+## 6. AI 诊断与观测入口
+
+所有关键状态变更（Hook 安装、进程加载、locale 改写、繁中回退 `zh_CN`、`taskHint` 重映射）均使用默认落盘级别 `os_log`；私有 ivar/符号缺失或框架不可用均使用 `os_log_error`，统一前缀 `[LVM]`，subsystem 为 `com.starmoor.livevoicemailcn`。
+
+```bash
+# 事后排查：查看最近 10 分钟所有持久化日志（Hook 是否加载、来电是否触发改写/回退/报错）
+log show --last 10m --predicate 'subsystem == "com.starmoor.livevoicemailcn"'
+
+# 实时观测来电测试（含 info 级跳过日志）
+log stream --info --predicate 'subsystem == "com.starmoor.livevoicemailcn"'
+```
+
+---
+
+## 7. 实施进度
 
 - **Phase 0（已完成）**：真机提取分析 iOS 17.2 门禁、问候语 TTS 与 `VCAudioCaptions` -> `localspeechrecognition` 管线。
 - **Phase 1（已完成）**：解锁原生「实时语音留言」开关与来电筛选入口，验证原生中文 Siri 问候语自动合成。
 - **Phase 2（已完成）**：定位并修复 `VCAudioCaptions` `_locale` 竞态死锁与 `localspeechrecognition` `taskHint=1004` 模型任务缺失，打通中文端侧实时转写。
 - **Phase 3（已完成）**：按进程拆离、移除未限定作用域的 `VCAudioCaptionsCoordinator` Hook、加固线程安全与 ivar 类型校验、清理调试日志，完成 roothide + rootless 双方案构建验证。
+- **Phase 4（已完成）**：修复 `zh-Hant-HK`/`MO` 分支顺序与负缓存永久锁死、消除 `%ctor` XPC 与 dyld 回调 ObjC 锁隐患、下沉 `LVMASRHelper` / `LVMConstants` 并升级可观测日志与 `ARCHITECTURE.md`。

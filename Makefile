@@ -26,6 +26,7 @@ LVMCore_FRAMEWORKS = Foundation
 
 LVMASR_FILES = \
 	src/Hooks/LVMASR.x \
+	src/Common/LVMASRHelper.m \
 	src/Common/LVMLocaleHelper.m
 LVMASR_CFLAGS = -fobjc-arc -Wall -Wextra -Isrc -Isrc/Common
 LVMASR_FRAMEWORKS = Foundation
