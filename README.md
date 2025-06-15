@@ -18,11 +18,12 @@
 - **系统版本**：iOS 17
 - **越狱环境**：roothide / rootless
 
-## 使用说明
+## 安装与使用
 
-1. 安装对应越狱架构的 `.deb` 安装包，重启设备或重新加载通话与音频服务。
-2. 前往 **设置 → 电话 → 实时语音留言** 打开开关，无需额外配置。
-3. 需自行编译请参考文末 [构建 / Build](#构建--build)。
+- **Sileo / Zebra 软件源**：添加 `https://repo.rusti.cc/ios/`，按越狱类型安装 `Live Voicemail for Chinese (roothide)` 或 `Live Voicemail for Chinese (rootless)`。
+- **GitHub Release**：前往 [Releases](https://github.com/starmoor/LiveVoicemailCN/releases) 下载对应架构的 `.deb` 手动安装。
+- 安装后重启设备或重新加载通话与音频服务，前往 **设置 → 电话 → 实时语音留言** 开启开关即可，无需额外配置。
+- 需自行编译请参考文末 [构建 / Build](#构建--build)。
 
 ---
 
@@ -44,11 +45,12 @@ On iOS 17 with Chinese system settings, native Live Voicemail is hidden from Set
 - **iOS**: iOS 17
 - **Jailbreak**: roothide / rootless
 
-## Usage
+## Installation & Usage
 
-1. Install the `.deb` package matching your jailbreak environment and reboot or restart the telephony/audio daemons.
-2. Enable **Settings → Phone → Live Voicemail**. No extra configuration is required.
-3. To compile from source, see [构建 / Build](#构建--build).
+- **Sileo / Zebra Repo**: Add `https://repo.rusti.cc/ios/` and install `Live Voicemail for Chinese (roothide)` or `Live Voicemail for Chinese (rootless)`.
+- **GitHub Release**: Download the matching `.deb` package from [Releases](https://github.com/starmoor/LiveVoicemailCN/releases) and install manually.
+- After installation, reboot or restart the telephony and audio daemons, then enable **Settings → Phone → Live Voicemail**. No extra configuration is required.
+- To compile from source, see [构建 / Build](#构建--build).
 
 ---
 

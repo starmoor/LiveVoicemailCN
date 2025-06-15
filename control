@@ -7,3 +7,5 @@ Description: Enable native iOS 17 Live Voicemail with Chinese transcription and 
 Maintainer: starmoor
 Author: starmoor
 Section: Tweaks
+Depiction: https://repo.rusti.cc/
+SileoDepiction: https://repo.rusti.cc/ios/depiction/com.starmoor.livevoicemailcn/depiction.json?v=1

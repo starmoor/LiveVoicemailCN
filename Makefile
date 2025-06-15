@@ -32,3 +32,9 @@ LVMASR_CFLAGS = -fobjc-arc -Wall -Wextra -Isrc -Isrc/Common
 LVMASR_FRAMEWORKS = Foundation
 
 include $(THEOS_MAKE_PATH)/tweak.mk
+
+before-package::
+	sed -e 's/^Package: com\.starmoor\.livevoicemailcn$$/Package: com.starmoor.livevoicemailcn.$(THEOS_PACKAGE_SCHEME)/' \
+	    -e 's/^Name: Live Voicemail for Chinese$$/Name: Live Voicemail for Chinese ($(THEOS_PACKAGE_SCHEME))/' \
+	    "$(THEOS_STAGING_DIR)/DEBIAN/control" > "$(THEOS_STAGING_DIR)/DEBIAN/control.tmp" \
+	  && mv "$(THEOS_STAGING_DIR)/DEBIAN/control.tmp" "$(THEOS_STAGING_DIR)/DEBIAN/control"
