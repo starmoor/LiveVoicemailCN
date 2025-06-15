@@ -1,0 +1,9 @@
+{
+	Filter = {
+		Bundles = (
+			"com.apple.Preferences",
+			"com.apple.InCallService",
+			"com.apple.mobilephone",
+		);
+	};
+}

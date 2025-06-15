@@ -12,11 +12,12 @@
 
 ## 2. 进程与产物边界
 
-> 待 Phase 0 真机逆向后确定精确的 dylib 拆分与 Filter 目标，遵循「不同进程拆独立 dylib + 精准 Filter」原则。
+遵循「不同进程拆独立 dylib + 精准 Filter」原则，将 UI 进程门禁放行与后台通话守护进程逻辑隔离：
 
 | Dylib | Filter 目标 | 职责 |
 | --- | --- | --- |
-| 待定 | 待定（预计涉及 `callservicesd` / `Preferences` / `MobilePhone` / `InCallService`） | 待 Phase 0 实证后落盘 |
+| `LVMGate.dylib` | `Bundles`: `com.apple.Preferences`、`com.apple.InCallService`、`com.apple.mobilephone` | 懒加载 Hook `TelephonyUtilities` 语言/地区门禁，露出设置开关、来电实时转写卡片与电话 App 留言入口 |
+| `LVMCore.dylib` | `Executables`: `callservicesd` | 放行 `callservicesd` 门禁，驱动原生 `SiriTTSService` 合成中文问候语与 `AVCCaptionsConfig` 端侧中文转写，并记录观测日志 |
 
 ---
 
@@ -24,7 +25,13 @@
 
 > 每次增删改 Hook 时必须同步更新本节。
 
-（Phase 0 尚未开始，暂无 Hook）
+### `LVMGate.dylib` (`com.apple.Preferences`, `com.apple.InCallService`, `com.apple.mobilephone`)
+- `TelephonyUtilities.framework` / `TUCallScreeningEnabledForCurrentLocale`（C 函数，通过 `_dyld_register_func_for_add_image` 懒加载 `MSHookFunction`）：放行当前语言/地区检查，返回 `YES`。
+
+### `LVMCore.dylib` (`callservicesd`)
+- `TelephonyUtilities.framework` / `TUCallScreeningEnabledForCurrentLocale`（C 函数，`MSHookFunction`）：放行当前语言/地区检查，返回 `YES`。
+- `AVCCaptionsConfig` / `-setLocale:`：观测日志（Phase 1/2 调试用）。
+- `AVCAnsweringMachineConfiguration` / `-setAnnouncementAsset:`：观测日志（Phase 1/2 调试用）。
 
 ---
 
