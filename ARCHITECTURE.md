@@ -50,7 +50,18 @@
 
 ---
 
-## 5. 实施进度
+## 5. 真机实测防卡点（iOS 17.2）
+
+- **`avconferenced` 语言环境失真**：系统语言设为简体中文时，`avconferenced` 进程内 `NSLocale.currentLocale` 仍返回 `en_CN`，不可用于判断系统主语言，必须通过 `CFPreferencesCopyValue` 读取 `AppleLanguages`。
+- **`VCAudioCaptions -createRecognizer:` 同队列死锁**：该方法执行在 `_captionsQueue` 上，内部调用 `self.locale` getter 会触发同队列 `dispatch_sync` 死锁并导致 `avconferenced` 崩溃；只能直接读写 `_locale` ivar，并校验 ivar 类型编码与类 MRC/ARC 布局管理引用计数。
+- **中文端侧 ASR 缺失语音留言任务**：`localspeechrecognition` 加载的中文端侧模型 `com.apple.siri.asr.assistant` 不含私有 `taskHint=1004` 任务，会报 `Failed to find task for recognizer` 并让界面长期停在 `waiting`；必须将中文来电筛选请求映射为 `Dictation (1)`。
+- **共享组件作用域红线**：`VCAudioCaptionsCoordinator` 与 FaceTime 实时字幕共用，切勿无条件 Hook 其 locale 设置；`LVMASR` 仅限拦截 `callscreeningcaptions` 任务。
+- **问候语 TTS 依赖 Siri 语音**：`callservicesd` 原生复用系统 `zh_CN` 文案并用当前中文 Siri 语音合成 `GreetingWithTone.m4a`；无可用中文 Siri 语音时原生逻辑会回退 `en-US`（关闭 Siri 后的完整真机表现未实测）。
+- **守护进程沙盒与探针限制**：`avconferenced` 与 `callservicesd` 沙盒禁止写 `/tmp`，日志统一走 `os_log` 并用 `idevicesyslog` 实时观测；独立 CLI 探针因缺 `com.apple.private.speech-recognition` entitlement 无法拉起端侧识别，ASR 排障须在真实守护进程链路内进行。
+
+---
+
+## 6. 实施进度
 
 - **Phase 0（已完成）**：真机提取分析 iOS 17.2 门禁、问候语 TTS 与 `VCAudioCaptions` -> `localspeechrecognition` 管线。
 - **Phase 1（已完成）**：解锁原生「实时语音留言」开关与来电筛选入口，验证原生中文 Siri 问候语自动合成。
